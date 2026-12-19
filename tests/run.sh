@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
 logdir="$(mktemp -d)"
 trap 'rm -rf "$logdir"' EXIT
+export XDG_DATA_HOME="$logdir/data"
+mkdir -p "$XDG_DATA_HOME"
 run_check() {
   local name="$1"
   shift
@@ -15,4 +17,5 @@ run_check() {
 }
 run_check import --headless --path . --editor --import --quit
 run_check smoke --headless --path . --script res://tests/smoke.gd
+run_check persistence --headless --path . --script res://tests/persistence.gd
 run_check startup --headless --path . --quit-after 120

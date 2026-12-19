@@ -20,15 +20,15 @@ var sprint_index := -1
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_label = _label("ZERO / SURVIVAL     ·     0.1.0", Vector2(30, 23), 19)
+	title_label = _label("ZERO / SURVIVAL     ·     0.2.0", Vector2(30, 23), 19)
 	stats = _label("", Vector2(30, 63), 19)
 	message = _label("", Vector2(30, 165), 19)
 	inventory_label = _label("", Vector2(30, 215), 18)
 	prompt = _label("", Vector2(0, 0), 23)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint"]:
+	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save"]:
 		var button := Button.new()
-		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ"}[id]
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ"}[id]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 19)
 		var style := StyleBoxFlat.new()
@@ -67,6 +67,7 @@ func _layout() -> void:
 	_place("attack", Vector2(w - 126, h - 123), Vector2(100, 84))
 	_place("interact", Vector2(w - 245, h - 123), Vector2(105, 84))
 	_place("camera", Vector2(w - 132, 30), Vector2(110, 67))
+	_place("save", Vector2(w - 293, 30), Vector2(150, 67))
 	_place("ration", Vector2(w - 360, h - 210), Vector2(105, 65))
 	_place("water", Vector2(w - 242, h - 210), Vector2(105, 65))
 	_place("bandage", Vector2(w - 124, h - 210), Vector2(100, 65))
@@ -86,7 +87,7 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 	var inv := player.inventory
 	inventory_label.text = "Рюкзак %.1f / %.0f кг\nКонсервы %d · Фляги %d · Бинты %d · Металл %d" % [inv.weight(), inv.CAPACITY, inv.count("ration"), inv.count("water"), inv.count("bandage"), inv.count("scrap")]
 	message.text = status
-	prompt.text = hint if v.alive() else "Вы погибли. Снаряжение потеряно."
+	prompt.text = hint if v.alive() else "Вы погибли. Вещи остались на теле."
 	buttons["restart"].visible = not v.alive()
 	queue_redraw()
 

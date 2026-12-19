@@ -34,3 +34,8 @@ func use(id: String, vitals: SurvivalVitals) -> bool:
 	if counts[id] == 0:
 		counts.erase(id)
 	return true
+
+func restore(contents: Dictionary) -> void:
+	counts.clear()
+	for id in contents:
+		add(id, int(contents[id]))

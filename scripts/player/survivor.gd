@@ -82,3 +82,17 @@ func _physics_process(delta: float) -> void:
 	vitals.tick(delta, moving, sprinting, ambient)
 	if position.y < -15.0:
 		vitals.hurt(100.0)
+
+func new_life(at: Vector3) -> void:
+	vitals = SurvivalVitals.new()
+	inventory = SurvivalInventory.new()
+	inventory.add("bandage")
+	position = at
+	rotation = Vector3.ZERO
+	pitch.rotation = Vector3.ZERO
+	velocity = Vector3.ZERO
+	move_input = Vector2.ZERO
+	wants_sprint = false
+	sprint_exhausted = false
+	if third_person:
+		switch_camera()

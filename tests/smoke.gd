@@ -36,6 +36,7 @@ func _run() -> void:
 	check(not v.alive() and not v.consume("ration"), "death prevents consumption")
 
 	var game = load("res://scenes/main.tscn").instantiate()
+	game.persistence_enabled = false
 	root.add_child(game)
 	await frames(75)
 	var p: SurvivalPlayer = game.player

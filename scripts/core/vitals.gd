@@ -53,3 +53,14 @@ func consume(item: String) -> bool:
 		_:
 			return false
 	return true
+
+func snapshot() -> Dictionary:
+	return {"health": health, "food": food, "water": water, "stamina": stamina, "temperature": temperature, "bleeding": bleeding}
+
+func restore(data: Dictionary) -> void:
+	health = float(data.health)
+	food = float(data.food)
+	water = float(data.water)
+	stamina = float(data.stamina)
+	temperature = float(data.temperature)
+	bleeding = float(data.bleeding)
