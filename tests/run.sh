@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+GODOT="${GODOT:-godot}"
+logdir="$(mktemp -d)"
+trap 'rm -rf "$logdir"' EXIT
+run_check() {
+  local name="$1"
+  shift
+  "$GODOT" "$@" 2>&1 | tee "$logdir/$name.log"
+  if grep -Eq 'SCRIPT ERROR:|(^|[[:space:]])ERROR:' "$logdir/$name.log"; then
+    echo "Godot reported errors during $name" >&2
+    exit 1
+  fi
+}
+run_check import --headless --path . --editor --import --quit
+run_check smoke --headless --path . --script res://tests/smoke.gd
+run_check startup --headless --path . --quit-after 120

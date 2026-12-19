@@ -1,0 +1,147 @@
+class_name SurvivalHUD
+extends Control
+
+signal action_requested(action: String)
+signal look_requested(delta: Vector2)
+var movement := Vector2.ZERO
+var sprint := false
+var buttons: Dictionary = {}
+var title_label: Label
+var stats: Label
+var prompt: Label
+var message: Label
+var inventory_label: Label
+var stick_index := -1
+var look_index := -1
+var stick_origin := Vector2.ZERO
+var stick_pos := Vector2.ZERO
+var sprint_index := -1
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_label = _label("ZERO / SURVIVAL     ·     0.1.0", Vector2(30, 23), 19)
+	stats = _label("", Vector2(30, 63), 19)
+	message = _label("", Vector2(30, 165), 19)
+	inventory_label = _label("", Vector2(30, 215), 18)
+	prompt = _label("", Vector2(0, 0), 23)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint"]:
+		var button := Button.new()
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ"}[id]
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 19)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(0.06, 0.09, 0.09, 0.75)
+		style.border_color = Color(0.6, 0.68, 0.65, 0.65)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(8)
+		button.add_theme_stylebox_override("normal", style)
+		if id == "sprint":
+			button.button_down.connect(func(): sprint = true)
+			button.button_up.connect(func(): sprint = false)
+		else:
+			button.pressed.connect(func(): action_requested.emit(id))
+		add_child(button)
+		buttons[id] = button
+	buttons["restart"].hide()
+	resized.connect(_layout)
+	_layout()
+
+func _label(content: String, at: Vector2, font_size: int) -> Label:
+	var label := Label.new()
+	label.text = content
+	label.position = at
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color("#e6ebe3"))
+	label.add_theme_color_override("font_outline_color", Color("#101a18"))
+	label.add_theme_constant_override("outline_size", 7)
+	add_child(label)
+	return label
+
+func _layout() -> void:
+	var w := size.x
+	var h := size.y
+	_place("sprint", Vector2(207, h - 115), Vector2(105, 76))
+	_place("attack", Vector2(w - 126, h - 123), Vector2(100, 84))
+	_place("interact", Vector2(w - 245, h - 123), Vector2(105, 84))
+	_place("camera", Vector2(w - 132, 30), Vector2(110, 67))
+	_place("ration", Vector2(w - 360, h - 210), Vector2(105, 65))
+	_place("water", Vector2(w - 242, h - 210), Vector2(105, 65))
+	_place("bandage", Vector2(w - 124, h - 210), Vector2(100, 65))
+	_place("restart", Vector2(w * 0.5 - 110, h * 0.5 + 65), Vector2(220, 70))
+	prompt.position = Vector2(0, h * 0.50 + 24)
+	prompt.size = Vector2(w, 40)
+	queue_redraw()
+
+func _place(id: String, at: Vector2, extent: Vector2) -> void:
+	var button: Button = buttons[id]
+	button.position = at
+	button.size = extent
+
+func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: String) -> void:
+	var v := player.vitals
+	stats.text = "Здоровье %d    Голод %d    Вода %d    Силы %d\n%.1f °C    Раны %.1f    %s" % [v.health, v.food, v.water, v.stamina, v.temperature, v.bleeding, time_text]
+	var inv := player.inventory
+	inventory_label.text = "Рюкзак %.1f / %.0f кг\nКонсервы %d · Фляги %d · Бинты %d · Металл %d" % [inv.weight(), inv.CAPACITY, inv.count("ration"), inv.count("water"), inv.count("bandage"), inv.count("scrap")]
+	message.text = status
+	prompt.text = hint if v.alive() else "Вы погибли. Снаряжение потеряно."
+	buttons["restart"].visible = not v.alive()
+	queue_redraw()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var p: Vector2 = event.position
+		if event.pressed:
+			for id in buttons:
+				var button: Button = buttons[id]
+				if button.visible and button.get_global_rect().has_point(p):
+					if id == "sprint":
+						sprint = true
+						sprint_index = event.index
+					else:
+						action_requested.emit(id)
+					get_viewport().set_input_as_handled()
+					return
+			if p.x < size.x * 0.45 and p.y > size.y * 0.45 and stick_index == -1:
+				stick_index = event.index
+				stick_origin = p
+				stick_pos = p
+			elif look_index == -1:
+				look_index = event.index
+		else:
+			if event.index == sprint_index:
+				sprint = false
+				sprint_index = -1
+			if event.index == stick_index:
+				stick_index = -1
+				movement = Vector2.ZERO
+			if event.index == look_index:
+				look_index = -1
+		queue_redraw()
+	elif event is InputEventScreenDrag:
+		if event.index == stick_index:
+			movement = ((event.position - stick_origin) / 65.0).limit_length(1.0)
+			stick_pos = stick_origin + movement * 65.0
+		elif event.index == look_index:
+			look_requested.emit(event.relative)
+		queue_redraw()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		movement = Vector2.ZERO
+		sprint = false
+		stick_index = -1
+		look_index = -1
+		sprint_index = -1
+
+func _draw() -> void:
+	var c := Vector2(112, size.y - 112) if stick_index == -1 else stick_origin
+	var knob := c if stick_index == -1 else stick_pos
+	draw_circle(c, 71, Color(0.04, 0.07, 0.07, 0.42))
+	draw_arc(c, 71, 0, TAU, 48, Color(0.7, 0.78, 0.73, 0.6), 2)
+	draw_circle(knob, 28, Color(0.8, 0.85, 0.8, 0.35))
+	var mid := size * 0.5
+	draw_line(mid - Vector2(7, 0), mid + Vector2(7, 0), Color("#dce4df"), 1.5)
+	draw_line(mid - Vector2(0, 7), mid + Vector2(0, 7), Color("#dce4df"), 1.5)

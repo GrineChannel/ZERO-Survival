@@ -1,0 +1,84 @@
+class_name SurvivalPlayer
+extends CharacterBody3D
+
+var vitals := SurvivalVitals.new()
+var inventory := SurvivalInventory.new()
+var move_input := Vector2.ZERO
+var wants_sprint := false
+var third_person := false
+var pitch: Node3D
+var arm: SpringArm3D
+var view: Camera3D
+var avatar: Node3D
+var ambient := 13.0
+var sprint_exhausted := false
+
+func _ready() -> void:
+	var collision := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.33
+	shape.height = 1.8
+	collision.position.y = 0.9
+	collision.shape = shape
+	add_child(collision)
+	avatar = Node3D.new()
+	add_child(avatar)
+	var model := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.32
+	capsule.height = 1.8
+	model.mesh = capsule
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("#68736b")
+	model.material_override = material
+	model.position.y = 0.9
+	avatar.add_child(model)
+	pitch = Node3D.new()
+	pitch.position.y = 1.58
+	add_child(pitch)
+	arm = SpringArm3D.new()
+	arm.spring_length = 3.4
+	arm.margin = 0.15
+	arm.add_excluded_object(get_rid())
+	pitch.add_child(arm)
+	view = Camera3D.new()
+	view.fov = 77.0
+	view.far = 150.0
+	pitch.add_child(view)
+	view.current = true
+	avatar.hide()
+	inventory.add("bandage")
+
+func look(delta: Vector2) -> void:
+	if not vitals.alive():
+		return
+	rotate_y(-delta.x * 0.0032)
+	pitch.rotation.x = clampf(pitch.rotation.x - delta.y * 0.0032, -1.35, 1.35)
+
+func switch_camera() -> void:
+	third_person = not third_person
+	view.reparent(arm if third_person else pitch, false)
+	view.position = Vector3.ZERO
+	view.rotation = Vector3.ZERO
+	avatar.visible = third_person
+
+func _physics_process(delta: float) -> void:
+	var input := move_input.limit_length(1.0)
+	if vitals.stamina <= 1.0:
+		sprint_exhausted = true
+	elif not wants_sprint or vitals.stamina >= 25.0:
+		sprint_exhausted = false
+	var moving := input.length() > 0.08 and vitals.alive()
+	var sprinting := moving and wants_sprint and not sprint_exhausted
+	var speed := 5.2 if sprinting else 2.65
+	var direction := transform.basis * Vector3(input.x, 0, input.y) if moving else Vector3.ZERO
+	velocity.x = move_toward(velocity.x, direction.x * speed, delta * 18.0)
+	velocity.z = move_toward(velocity.z, direction.z * speed, delta * 18.0)
+	if not is_on_floor():
+		velocity.y -= 9.8 * delta
+	else:
+		velocity.y = -0.5
+	move_and_slide()
+	vitals.tick(delta, moving, sprinting, ambient)
+	if position.y < -15.0:
+		vitals.hurt(100.0)
