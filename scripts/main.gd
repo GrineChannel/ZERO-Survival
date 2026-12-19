@@ -266,6 +266,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_2: _action("water")
 			KEY_3: _action("bandage")
 			KEY_F5: _action("save")
+			KEY_I: _action("inventory")
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func nearby_loot() -> SurvivalLoot:
@@ -313,6 +314,25 @@ func _action(action: String) -> void:
 			save_game()
 		return
 	if not player.vitals.alive():
+		return
+	if action == "inventory":
+		hud.cycle_item(player.inventory)
+		return
+	if action == "drop":
+		var id: String = hud.selected_item
+		if player.inventory.count(id) <= 0:
+			return
+		var at := player.position + Vector3.UP * 0.35
+		var forward := -player.global_transform.basis.z
+		var ray := PhysicsRayQueryParameters3D.create(at, at + forward * 0.9)
+		ray.exclude = [player.get_rid()]
+		if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			status = "Нет места для предмета."
+			return
+		if player.inventory.remove(id):
+			_spawn_loot(id, at + forward * 0.9)
+			status = "Выброшено: " + SurvivalInventory.ITEMS[id]["label"]
+			save_game()
 		return
 	match action:
 		"camera":

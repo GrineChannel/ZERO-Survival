@@ -3,6 +3,7 @@ extends Control
 
 signal action_requested(action: String)
 signal look_requested(delta: Vector2)
+var selected_item := "bandage"
 var movement := Vector2.ZERO
 var sprint := false
 var buttons: Dictionary = {}
@@ -26,9 +27,9 @@ func _ready() -> void:
 	inventory_label = _label("", Vector2(30, 215), 18)
 	prompt = _label("", Vector2(0, 0), 23)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save"]:
+	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop"]:
 		var button := Button.new()
-		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ"}[id]
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ"}[id]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 19)
 		var style := StyleBoxFlat.new()
@@ -71,6 +72,8 @@ func _layout() -> void:
 	_place("ration", Vector2(w - 360, h - 210), Vector2(105, 65))
 	_place("water", Vector2(w - 242, h - 210), Vector2(105, 65))
 	_place("bandage", Vector2(w - 124, h - 210), Vector2(100, 65))
+	_place("inventory", Vector2(w - 245, h - 287), Vector2(105, 65))
+	_place("drop", Vector2(w - 124, h - 287), Vector2(100, 65))
 	_place("restart", Vector2(w * 0.5 - 110, h * 0.5 + 65), Vector2(220, 70))
 	prompt.position = Vector2(0, h * 0.50 + 24)
 	prompt.size = Vector2(w, 40)
@@ -81,11 +84,24 @@ func _place(id: String, at: Vector2, extent: Vector2) -> void:
 	button.position = at
 	button.size = extent
 
+func cycle_item(inv: SurvivalInventory) -> void:
+	var ids := inv.counts.keys()
+	ids.sort()
+	if ids.is_empty():
+		selected_item = ""
+	else:
+		selected_item = str(ids[(ids.find(selected_item) + 1) % ids.size()])
+
 func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: String) -> void:
 	var v := player.vitals
 	stats.text = "Здоровье %d    Голод %d    Вода %d    Силы %d\n%.1f °C    Раны %.1f    %s" % [v.health, v.food, v.water, v.stamina, v.temperature, v.bleeding, time_text]
 	var inv := player.inventory
 	inventory_label.text = "Рюкзак %.1f / %.0f кг\nКонсервы %d · Фляги %d · Бинты %d · Металл %d" % [inv.weight(), inv.CAPACITY, inv.count("ration"), inv.count("water"), inv.count("bandage"), inv.count("scrap")]
+	if inv.count(selected_item) == 0:
+		cycle_item(inv)
+	if not selected_item.is_empty():
+		inventory_label.text += "\nВыбрано: " + str(SurvivalInventory.ITEMS[selected_item]["label"])
+	buttons["drop"].disabled = selected_item.is_empty() or not v.alive()
 	message.text = status
 	prompt.text = hint if v.alive() else "Вы погибли. Вещи остались на теле."
 	buttons["restart"].visible = not v.alive()
@@ -97,7 +113,7 @@ func _input(event: InputEvent) -> void:
 		if event.pressed:
 			for id in buttons:
 				var button: Button = buttons[id]
-				if button.visible and button.get_global_rect().has_point(p):
+				if button.visible and not button.disabled and button.get_global_rect().has_point(p):
 					if id == "sprint":
 						sprint = true
 						sprint_index = event.index

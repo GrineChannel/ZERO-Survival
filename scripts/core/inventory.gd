@@ -35,6 +35,21 @@ func use(id: String, vitals: SurvivalVitals) -> bool:
 		counts.erase(id)
 	return true
 
+func remove(id: String, units: int = 1) -> bool:
+	if units < 1 or count(id) < units:
+		return false
+	counts[id] = count(id) - units
+	if counts[id] == 0:
+		counts.erase(id)
+	return true
+
+func transfer_to(target: SurvivalInventory, id: String, units: int = 1) -> bool:
+	if target == null or target == self or units < 1 or count(id) < units:
+		return false
+	if not target.add(id, units):
+		return false
+	return remove(id, units)
+
 func restore(contents: Dictionary) -> void:
 	counts.clear()
 	for id in contents:
