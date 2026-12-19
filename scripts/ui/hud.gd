@@ -103,6 +103,8 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 	if not selected_item.is_empty():
 		inventory_label.text += "\nВыбрано: " + str(SurvivalInventory.ITEMS[selected_item]["label"])
 	inventory_label.text += "\nОдежда: " + str(SurvivalInventory.ITEMS[inv.worn]["label"] if inv.worn != "" else "нет")
+	for id in inv.extra_worn.values():
+		inventory_label.text += " · " + str(SurvivalInventory.ITEMS[id]["label"])
 	buttons["equip"].disabled = not SurvivalInventory.CLOTHING.has(selected_item) or not v.alive()
 	buttons["drop"].disabled = selected_item.is_empty() or not v.alive()
 	message.text = status

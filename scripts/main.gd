@@ -75,6 +75,7 @@ func _restore(data: Dictionary) -> void:
 	player.vitals.restore(p.vitals)
 	player.inventory.restore(p.inventory)
 	player.inventory.worn = str(p.get("worn", ""))
+	player.inventory.extra_worn = p.get("extra_worn", {}).duplicate(true)
 	player.rotation.y = float(p.yaw)
 	player.pitch.rotation.x = float(p.pitch)
 	if bool(p.third_person):
@@ -108,7 +109,7 @@ func _snapshot() -> Dictionary:
 		"schema": SurvivalWorldStore.SCHEMA, "seconds": clock.seconds,
 		"player": {"position": SurvivalWorldStore.encode_vec(player.position), "yaw": player.rotation.y,
 			"pitch": player.pitch.rotation.x, "third_person": player.third_person,
-			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn},
+			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn, "extra_worn": player.inventory.extra_worn.duplicate(true)},
 		"loot": saved_loot, "infected": saved_infected, "corpses": saved_corpses,
 	}
 
@@ -131,6 +132,7 @@ func _record_death() -> bool:
 	_spawn_corpse(at, player.inventory.counts, clock.seconds + SurvivalCorpse.LIFETIME_SECONDS)
 	player.inventory.counts.clear()
 	player.inventory.worn = ""
+	player.inventory.extra_worn.clear()
 	status = "Персонаж погиб. Тело останется на 60 минут игры."
 	return true
 
@@ -215,6 +217,9 @@ func _build_station(with_loot: bool) -> void:
 	if with_loot:
 		_spawn_loot("jacket", Vector3(1.3, 0.35, -4.0))
 		_spawn_loot("coat", Vector3(13.5, 0.35, -8.0))
+		_spawn_loot("hat", Vector3(2.0, 0.35, -5.0))
+		_spawn_loot("pants", Vector3(14.0, 0.35, -9.0))
+		_spawn_loot("boots", Vector3(16.0, 0.35, -8.0))
 	for i in 5:
 		_box(Vector3(-3.5, 0.55, -3 - i * 2.5), Vector3(1.0, 1.1, 1.7), Color("#777e76"))
 
