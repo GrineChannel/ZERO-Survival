@@ -43,7 +43,7 @@ func _run() -> void:
 	check(is_instance_valid(p) and p.vitals.alive(), "scene starts")
 	check(p.is_on_floor() and absf(p.position.y) < 0.35, "terrain collision holds character")
 	check(game.terrain.chunks.size() == 9, "nine nearby terrain chunks")
-	check(game.loot.size() == 8 and game.infected.size() == 3, "station content spawned")
+	check(game.loot.size() == 10 and game.infected.size() == 3, "station content spawned")
 	game.set_process(false)
 	var old := p.position
 	p.move_input = Vector2(0, -1)

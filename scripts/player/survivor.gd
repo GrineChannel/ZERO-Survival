@@ -79,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = -0.5
 	move_and_slide()
-	vitals.tick(delta, moving, sprinting, ambient)
+	vitals.tick(delta, moving, sprinting, ambient + minf(inventory.warmth(), maxf(0.0, 15.0 - ambient)))
 	if position.y < -15.0:
 		vitals.hurt(100.0)
 

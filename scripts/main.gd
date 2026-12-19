@@ -74,6 +74,7 @@ func _restore(data: Dictionary) -> void:
 	var p: Dictionary = data.player
 	player.vitals.restore(p.vitals)
 	player.inventory.restore(p.inventory)
+	player.inventory.worn = str(p.get("worn", ""))
 	player.rotation.y = float(p.yaw)
 	player.pitch.rotation.x = float(p.pitch)
 	if bool(p.third_person):
@@ -107,7 +108,7 @@ func _snapshot() -> Dictionary:
 		"schema": SurvivalWorldStore.SCHEMA, "seconds": clock.seconds,
 		"player": {"position": SurvivalWorldStore.encode_vec(player.position), "yaw": player.rotation.y,
 			"pitch": player.pitch.rotation.x, "third_person": player.third_person,
-			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true)},
+			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn},
 		"loot": saved_loot, "infected": saved_infected, "corpses": saved_corpses,
 	}
 
@@ -129,6 +130,7 @@ func _record_death() -> bool:
 		at.y = terrain.height_at(at.x, at.z) + 0.15
 	_spawn_corpse(at, player.inventory.counts, clock.seconds + SurvivalCorpse.LIFETIME_SECONDS)
 	player.inventory.counts.clear()
+	player.inventory.worn = ""
 	status = "Персонаж погиб. Тело останется на 60 минут игры."
 	return true
 
@@ -210,6 +212,9 @@ func _build_station(with_loot: bool) -> void:
 			_spawn_loot("water", center + Vector3(-1.3, 0.35, 0.2))
 			_spawn_loot("bandage", center + Vector3(-0.1, 0.35, -2.0))
 			_spawn_loot("scrap", center + Vector3(2.7, 1.05, -1.7))
+	if with_loot:
+		_spawn_loot("jacket", Vector3(1.3, 0.35, -4.0))
+		_spawn_loot("coat", Vector3(13.5, 0.35, -8.0))
 	for i in 5:
 		_box(Vector3(-3.5, 0.55, -3 - i * 2.5), Vector3(1.0, 1.1, 1.7), Color("#777e76"))
 
@@ -317,6 +322,11 @@ func _action(action: String) -> void:
 		return
 	if action == "inventory":
 		hud.cycle_item(player.inventory)
+		return
+	if action == "equip":
+		if player.inventory.toggle_clothing(hud.selected_item):
+			status = "Одежда изменена."
+			save_game()
 		return
 	if action == "drop":
 		var id: String = hud.selected_item

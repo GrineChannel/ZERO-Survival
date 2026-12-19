@@ -19,4 +19,5 @@ run_check import --headless --path . --editor --import --quit
 run_check smoke --headless --path . --script res://tests/smoke.gd
 run_check persistence --headless --path . --script res://tests/persistence.gd
 run_check inventory --headless --path . --script res://tests/inventory.gd
+run_check clothing --headless --path . --script res://tests/clothing.gd
 run_check startup --headless --path . --quit-after 120

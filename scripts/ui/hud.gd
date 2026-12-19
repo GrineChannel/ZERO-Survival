@@ -27,9 +27,9 @@ func _ready() -> void:
 	inventory_label = _label("", Vector2(30, 215), 18)
 	prompt = _label("", Vector2(0, 0), 23)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop"]:
+	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop", "equip"]:
 		var button := Button.new()
-		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ"}[id]
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ", "equip":"НАДЕТЬ"}[id]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 19)
 		var style := StyleBoxFlat.new()
@@ -73,6 +73,7 @@ func _layout() -> void:
 	_place("water", Vector2(w - 242, h - 210), Vector2(105, 65))
 	_place("bandage", Vector2(w - 124, h - 210), Vector2(100, 65))
 	_place("inventory", Vector2(w - 245, h - 287), Vector2(105, 65))
+	_place("equip", Vector2(w - 360, h - 287), Vector2(105, 65))
 	_place("drop", Vector2(w - 124, h - 287), Vector2(100, 65))
 	_place("restart", Vector2(w * 0.5 - 110, h * 0.5 + 65), Vector2(220, 70))
 	prompt.position = Vector2(0, h * 0.50 + 24)
@@ -101,6 +102,8 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 		cycle_item(inv)
 	if not selected_item.is_empty():
 		inventory_label.text += "\nВыбрано: " + str(SurvivalInventory.ITEMS[selected_item]["label"])
+	inventory_label.text += "\nОдежда: " + str(SurvivalInventory.ITEMS[inv.worn]["label"] if inv.worn != "" else "нет")
+	buttons["equip"].disabled = not SurvivalInventory.CLOTHING.has(selected_item) or not v.alive()
 	buttons["drop"].disabled = selected_item.is_empty() or not v.alive()
 	message.text = status
 	prompt.text = hint if v.alive() else "Вы погибли. Вещи остались на теле."

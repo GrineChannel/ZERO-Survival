@@ -61,6 +61,9 @@ static func valid(data: Variant) -> bool:
 		return false
 	if not number(p.get("yaw"), -1.0e8, 1.0e8) or not number(p.get("pitch"), -1.35, 1.35) or not p.get("third_person") is bool:
 		return false
+	var worn: Variant = p.get("worn", "")
+	if not worn is String or (worn != "" and (not SurvivalInventory.CLOTHING.has(worn) or int(p.inventory.get(worn, 0)) < 1)):
+		return false
 	# A persisted dead character cannot retain an inventory; it belongs to its corpse.
 	if float(p.vitals.health) <= 0.0 and not p.inventory.is_empty():
 		return false

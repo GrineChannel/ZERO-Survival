@@ -5,8 +5,12 @@ const ITEMS: Dictionary = {
 	"ration": {"label": "Консервы", "kg": 0.45},
 	"water": {"label": "Фляга", "kg": 0.85},
 	"bandage": {"label": "Бинт", "kg": 0.12},
+	"jacket": {"label": "Куртка", "kg": 0.9},
+	"coat": {"label": "Пальто", "kg": 1.8},
 	"scrap": {"label": "Металлолом", "kg": 1.2},
 }
+const CLOTHING := {"jacket": 7.0, "coat": 12.0}
+var worn := ""
 const CAPACITY := 8.0
 var counts: Dictionary = {}
 
@@ -35,12 +39,23 @@ func use(id: String, vitals: SurvivalVitals) -> bool:
 		counts.erase(id)
 	return true
 
+func toggle_clothing(id: String) -> bool:
+	if not CLOTHING.has(id) or count(id) < 1:
+		return false
+	worn = "" if worn == id else id
+	return true
+
+func warmth() -> float:
+	return float(CLOTHING.get(worn, 0.0)) if count(worn) > 0 else 0.0
+
 func remove(id: String, units: int = 1) -> bool:
 	if units < 1 or count(id) < units:
 		return false
 	counts[id] = count(id) - units
 	if counts[id] == 0:
 		counts.erase(id)
+	if count(worn) == 0:
+		worn = ""
 	return true
 
 func transfer_to(target: SurvivalInventory, id: String, units: int = 1) -> bool:
@@ -52,5 +67,6 @@ func transfer_to(target: SurvivalInventory, id: String, units: int = 1) -> bool:
 
 func restore(contents: Dictionary) -> void:
 	counts.clear()
+	worn = ""
 	for id in contents:
 		add(id, int(contents[id]))

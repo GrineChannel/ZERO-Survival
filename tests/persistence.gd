@@ -49,7 +49,7 @@ func _run() -> void:
 	var game := new_game()
 	await frames(20)
 	var p: SurvivalPlayer = game.player
-	check(live_loot(game) == 8 and game.infected.size() == 3, "new world contains initial content")
+	check(live_loot(game) == 10 and game.infected.size() == 3, "new world contains initial content")
 	var item: SurvivalLoot = game.loot[0]
 	check(item.take(p.inventory), "take one initial item")
 	p.vitals.food = 34.0
@@ -64,7 +64,7 @@ func _run() -> void:
 	await frames(2)
 	check(game.save_game(), "snapshot written to disk")
 	var stored := SurvivalWorldStore.new(path).load_world()
-	check(not stored.is_empty() and stored.loot.size() == 7 and stored.infected.size() == 2, "snapshot retains only uncollected loot and living infected")
+	check(not stored.is_empty() and stored.loot.size() == 9 and stored.infected.size() == 2, "snapshot retains only uncollected loot and living infected")
 	var expected: Vector3 = p.position
 	game.queue_free()
 	await process_frame
@@ -72,7 +72,7 @@ func _run() -> void:
 	p = game.player
 	check(p.position.distance_to(expected) < 0.01 and p.third_person and is_equal_approx(p.rotation.y, 0.6), "position and camera restored")
 	check(p.inventory.count("ration") == 1 and p.vitals.food < 35.0 and p.vitals.bleeding == 1.5, "inventory and physiology restored")
-	check(live_loot(game) == 7 and game.infected.size() == 2 and game.infected[0].health == 35.0, "loot and infected persist across reload")
+	check(live_loot(game) == 9 and game.infected.size() == 2 and game.infected[0].health == 35.0, "loot and infected persist across reload")
 	check(game.clock.seconds == 12345.0, "calendar persists across reload")
 	var before_death: Dictionary = p.inventory.counts.duplicate()
 	p.vitals.hurt(1000)
@@ -88,7 +88,7 @@ func _run() -> void:
 	check(not p.vitals.alive() and p.inventory.counts.is_empty() and game.corpses.size() == 1, "dead character cannot resurrect by reopening game")
 	game._action("restart")
 	check(p.vitals.alive() and p.inventory.count("ration") == 0 and p.inventory.count("bandage") == 1, "new life has starter items only")
-	check(live_loot(game) == 7 and game.infected.size() == 2 and game.corpses.size() == 1, "respawn preserves world and corpse")
+	check(live_loot(game) == 9 and game.infected.size() == 2 and game.corpses.size() == 1, "respawn preserves world and corpse")
 	corpse = game.corpses[0]
 	p.position = corpse.position + Vector3(0, 0.1, 0.8)
 	await frames(5)
