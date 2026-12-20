@@ -10,6 +10,7 @@ var pitch: Node3D
 var arm: SpringArm3D
 var view: Camera3D
 var avatar: Node3D
+var held_weapon: Node3D
 var ambient := 13.0
 var sprint_exhausted := false
 
@@ -47,7 +48,26 @@ func _ready() -> void:
 	pitch.add_child(view)
 	view.current = true
 	avatar.hide()
+	held_weapon = Node3D.new()
+	held_weapon.position = Vector3(0.30, -0.29, -0.43)
+	pitch.add_child(held_weapon)
+	_weapon_part(Vector3(0, 0, -0.19), Vector3(0.10, 0.12, 0.42), Color("#494e49"))
+	_weapon_part(Vector3(0, -0.02, 0.08), Vector3(0.09, 0.14, 0.17), Color("#75604b"))
+	_weapon_part(Vector3(0, 0.015, -0.48), Vector3(0.045, 0.045, 0.23), Color("#353a36"))
+	_weapon_part(Vector3(0, -0.095, -0.15), Vector3(0.065, 0.12, 0.09), Color("#383d39"))
+	held_weapon.hide()
 	inventory.add("bandage")
+
+func _weapon_part(at: Vector3, size: Vector3, color: Color) -> void:
+	var model := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	model.mesh = mesh
+	model.material_override = material
+	model.position = at
+	held_weapon.add_child(model)
 
 func look(delta: Vector2) -> void:
 	if not vitals.alive():
@@ -63,6 +83,7 @@ func switch_camera() -> void:
 	avatar.visible = third_person
 
 func _physics_process(delta: float) -> void:
+	held_weapon.visible = vitals.alive() and inventory.is_armed()
 	var input := move_input.limit_length(1.0)
 	if vitals.stamina <= 1.0:
 		sprint_exhausted = true

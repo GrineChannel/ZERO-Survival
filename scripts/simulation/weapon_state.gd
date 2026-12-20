@@ -1,5 +1,6 @@
+class_name SurvivalWeaponState
 extends RefCounted
-## Pure offline weapon state; inventory and presentation integration is separate.
+## Pure offline weapon state shared by inventory and world persistence.
 
 var capacity: int
 var loaded: int

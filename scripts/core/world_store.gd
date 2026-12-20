@@ -30,8 +30,15 @@ static func valid_vec(value: Variant) -> bool:
 			return false
 	return true
 
-static func valid_counts(value: Variant) -> bool:
+static func valid_counts(value: Variant, weapon_data: Variant = {}) -> bool:
 	if not value is Dictionary or value.size() > SurvivalInventory.ITEMS.size():
+		return false
+	if not weapon_data is Dictionary:
+		return false
+	if value.has(SurvivalInventory.WEAPON_ID):
+		if not SurvivalInventory.valid_weapon(weapon_data):
+			return false
+	elif not weapon_data.is_empty():
 		return false
 	var inventory := SurvivalInventory.new()
 	for id in value:
@@ -39,7 +46,7 @@ static func valid_counts(value: Variant) -> bool:
 			return false
 		if not number(value[id], 1, 10000) or float(value[id]) != floorf(float(value[id])):
 			return false
-		if not inventory.add(id, int(value[id])):
+		if not inventory.add(id, int(value[id]), weapon_data if id == SurvivalInventory.WEAPON_ID else {}):
 			return false
 	return true
 
@@ -57,7 +64,7 @@ static func valid(data: Variant) -> bool:
 	if not number(data.get("seconds"), 0, 1.0e11):
 		return false
 	var p: Variant = data.get("player")
-	if not p is Dictionary or not valid_vec(p.get("position")) or not valid_vitals(p.get("vitals")) or not valid_counts(p.get("inventory")):
+	if not p is Dictionary or not valid_vec(p.get("position")) or not valid_vitals(p.get("vitals")) or not valid_counts(p.get("inventory"), p.get("weapon", {})):
 		return false
 	if not number(p.get("yaw"), -1.0e8, 1.0e8) or not number(p.get("pitch"), -1.35, 1.35) or not p.get("third_person") is bool:
 		return false
@@ -71,6 +78,12 @@ static func valid(data: Variant) -> bool:
 		var id: Variant = extras[slot]
 		if not id is String or not SurvivalInventory.EXTRA_SLOTS.has(id) or SurvivalInventory.EXTRA_SLOTS[id] != slot or int(p.inventory.get(id, 0)) < 1:
 			return false
+	var armed: Variant = p.get("weapon_equipped", false)
+	if not armed is bool or (armed and not p.inventory.has(SurvivalInventory.WEAPON_ID)):
+		return false
+	var revision: Variant = data.get("gear_revision", 0)
+	if not number(revision, 0, 1) or float(revision) != floorf(float(revision)):
+		return false
 	# A persisted dead character cannot retain an inventory; it belongs to its corpse.
 	if float(p.vitals.health) <= 0.0 and not p.inventory.is_empty():
 		return false
@@ -85,13 +98,18 @@ static func valid(data: Variant) -> bool:
 				"loot":
 					if not record.get("item") is String or not SurvivalInventory.ITEMS.has(record.item):
 						return false
+					var units: Variant = record.get("units", 1)
+					if not number(units, 1, 10000) or float(units) != floorf(float(units)):
+						return false
+					if not valid_counts({record.item: int(units)}, record.get("weapon", {})):
+						return false
 				"infected":
 					if not valid_vec(record.get("home")) or not number(record.get("health"), 0.00001, 45.0):
 						return false
 					if not number(record.get("phase"), -1.0e10, 1.0e10):
 						return false
 				"corpses":
-					if not valid_counts(record.get("items")) or not number(record.get("expires"), 0.0, 1.0e11 + 3600.0):
+					if not valid_counts(record.get("items"), record.get("weapon", {})) or not number(record.get("expires"), 0.0, 1.0e11 + 3600.0):
 						return false
 	return true
 

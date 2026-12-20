@@ -7,6 +7,7 @@ var sun: DirectionalLight3D
 var environment: Environment
 const SPAWN := Vector3(0, 0.3, 10)
 const AUTOSAVE_SECONDS := 20.0
+const GEAR_REVISION := 1
 var clock := SurvivalWorldClock.new()
 var world_minutes := 8.0 * 60.0
 var persistence_enabled := true
@@ -42,6 +43,8 @@ func _ready() -> void:
 			_spawn_enemy(p)
 	else:
 		_restore(saved)
+		if int(saved.get("gear_revision", 0)) < GEAR_REVISION:
+			_spawn_weapon_loot()
 		status = "Мир загружен из резервной копии." if store.recovered else "Мир загружен."
 	if store.broken:
 		status = "Сохранение повреждено. Автосохранение отключено."
@@ -62,9 +65,9 @@ func _spawn_enemy(at: Vector3) -> SurvivalInfected:
 	infected.append(enemy)
 	return enemy
 
-func _spawn_corpse(at: Vector3, items: Dictionary, expiry: float) -> SurvivalCorpse:
+func _spawn_corpse(at: Vector3, items: Dictionary, expiry: float, weapon_data: Dictionary = {}) -> SurvivalCorpse:
 	var corpse := SurvivalCorpse.new()
-	corpse.setup(items, expiry)
+	corpse.setup(items, expiry, weapon_data)
 	corpse.position = at
 	add_child(corpse)
 	corpses.append(corpse)
@@ -73,7 +76,8 @@ func _spawn_corpse(at: Vector3, items: Dictionary, expiry: float) -> SurvivalCor
 func _restore(data: Dictionary) -> void:
 	var p: Dictionary = data.player
 	player.vitals.restore(p.vitals)
-	player.inventory.restore(p.inventory)
+	player.inventory.restore(p.inventory, p.get("weapon", {}))
+	player.inventory.weapon_equipped = bool(p.get("weapon_equipped", false))
 	player.inventory.worn = str(p.get("worn", ""))
 	player.inventory.extra_worn = p.get("extra_worn", {}).duplicate(true)
 	player.rotation.y = float(p.yaw)
@@ -82,7 +86,7 @@ func _restore(data: Dictionary) -> void:
 		player.switch_camera()
 	death_recorded = not player.vitals.alive()
 	for entry in data.loot:
-		_spawn_loot(entry.item, SurvivalWorldStore.decode_vec(entry.position))
+		_spawn_loot(entry.item, SurvivalWorldStore.decode_vec(entry.position), int(entry.get("units", 1)), entry.get("weapon", {}))
 	for entry in data.infected:
 		var enemy := _spawn_enemy(SurvivalWorldStore.decode_vec(entry.position))
 		enemy.home = SurvivalWorldStore.decode_vec(entry.home)
@@ -90,13 +94,13 @@ func _restore(data: Dictionary) -> void:
 		enemy.phase = float(entry.phase)
 	for entry in data.corpses:
 		if float(entry.expires) > clock.seconds:
-			_spawn_corpse(SurvivalWorldStore.decode_vec(entry.position), entry.items, float(entry.expires))
+			_spawn_corpse(SurvivalWorldStore.decode_vec(entry.position), entry.items, float(entry.expires), entry.get("weapon", {}))
 
 func _snapshot() -> Dictionary:
 	var saved_loot: Array = []
 	for item in loot:
 		if is_instance_valid(item) and not item.collected:
-			saved_loot.append({"item": item.item_id, "position": SurvivalWorldStore.encode_vec(item.position)})
+			saved_loot.append({"item": item.item_id, "position": SurvivalWorldStore.encode_vec(item.position), "units": item.units, "weapon": item.weapon_data.duplicate(true)})
 	var saved_infected: Array = []
 	for enemy in infected:
 		if is_instance_valid(enemy) and enemy.health > 0.0:
@@ -104,12 +108,12 @@ func _snapshot() -> Dictionary:
 	var saved_corpses: Array = []
 	for corpse in corpses:
 		if is_instance_valid(corpse) and not corpse.expired(clock.seconds):
-			saved_corpses.append({"position": SurvivalWorldStore.encode_vec(corpse.position), "items": corpse.items.duplicate(true), "expires": corpse.expires_at})
+			saved_corpses.append({"position": SurvivalWorldStore.encode_vec(corpse.position), "items": corpse.items.duplicate(true), "expires": corpse.expires_at, "weapon": corpse.weapon_data.duplicate(true)})
 	return {
-		"schema": SurvivalWorldStore.SCHEMA, "seconds": clock.seconds,
+		"schema": SurvivalWorldStore.SCHEMA, "seconds": clock.seconds, "gear_revision": GEAR_REVISION,
 		"player": {"position": SurvivalWorldStore.encode_vec(player.position), "yaw": player.rotation.y,
 			"pitch": player.pitch.rotation.x, "third_person": player.third_person,
-			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn, "extra_worn": player.inventory.extra_worn.duplicate(true)},
+			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn, "extra_worn": player.inventory.extra_worn.duplicate(true), "weapon": player.inventory.weapon_snapshot(), "weapon_equipped": player.inventory.is_armed()},
 		"loot": saved_loot, "infected": saved_infected, "corpses": saved_corpses,
 	}
 
@@ -129,10 +133,8 @@ func _record_death() -> bool:
 	var at := player.position
 	if at.y < -15.0:
 		at.y = terrain.height_at(at.x, at.z) + 0.15
-	_spawn_corpse(at, player.inventory.counts, clock.seconds + SurvivalCorpse.LIFETIME_SECONDS)
-	player.inventory.counts.clear()
-	player.inventory.worn = ""
-	player.inventory.extra_worn.clear()
+	_spawn_corpse(at, player.inventory.counts, clock.seconds + SurvivalCorpse.LIFETIME_SECONDS, player.inventory.weapon_snapshot())
+	player.inventory.restore({})
 	status = "Персонаж погиб. Тело останется на 60 минут игры."
 	return true
 
@@ -220,12 +222,19 @@ func _build_station(with_loot: bool) -> void:
 		_spawn_loot("hat", Vector3(2.0, 0.35, -5.0))
 		_spawn_loot("pants", Vector3(14.0, 0.35, -9.0))
 		_spawn_loot("boots", Vector3(16.0, 0.35, -8.0))
+		_spawn_weapon_loot()
 	for i in 5:
 		_box(Vector3(-3.5, 0.55, -3 - i * 2.5), Vector3(1.0, 1.1, 1.7), Color("#777e76"))
 
-func _spawn_loot(id: String, at: Vector3) -> void:
+func _spawn_weapon_loot() -> void:
+	# New content appears once in existing worlds, without restoring collected loot.
+	_spawn_loot(SurvivalInventory.WEAPON_ID, Vector3(14.5, 0.35, -10.0))
+	_spawn_loot(SurvivalInventory.AMMO_ID, Vector3(16.0, 0.35, -10.0), 8)
+	_spawn_loot(SurvivalInventory.AMMO_ID, Vector3(3.0, 0.35, -6.0), 6)
+
+func _spawn_loot(id: String, at: Vector3, units: int = 1, weapon_data: Dictionary = {}) -> void:
 	var item := SurvivalLoot.new()
-	item.setup(id)
+	item.setup(id, units, weapon_data)
 	item.position = at
 	add_child(item)
 	loot.append(item)
@@ -277,6 +286,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_3: _action("bandage")
 			KEY_F5: _action("save")
 			KEY_I: _action("inventory")
+			KEY_R: _action("reload")
+			KEY_Q: _action("equip")
+			KEY_G: _action("drop")
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func nearby_loot() -> SurvivalLoot:
@@ -329,7 +341,11 @@ func _action(action: String) -> void:
 		hud.cycle_item(player.inventory)
 		return
 	if action == "equip":
-		if player.inventory.toggle_clothing(hud.selected_item):
+		if hud.selected_item == SurvivalInventory.WEAPON_ID:
+			if player.inventory.toggle_weapon():
+				status = "Карабин в руках." if player.inventory.is_armed() else "Карабин убран."
+				save_game()
+		elif player.inventory.toggle_clothing(hud.selected_item):
 			status = "Одежда изменена."
 			save_game()
 		return
@@ -344,10 +360,22 @@ func _action(action: String) -> void:
 		if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 			status = "Нет места для предмета."
 			return
+		var weapon_data := player.inventory.weapon_snapshot() if id == SurvivalInventory.WEAPON_ID else {}
 		if player.inventory.remove(id):
-			_spawn_loot(id, at + forward * 0.9)
+			_spawn_loot(id, at + forward * 0.9, 1, weapon_data)
 			status = "Выброшено: " + SurvivalInventory.ITEMS[id]["label"]
 			save_game()
+		return
+	if action == "reload":
+		if attack_cooldown > 0.0:
+			return
+		var loaded := player.inventory.reload_weapon()
+		if loaded > 0:
+			attack_cooldown = 1.0
+			status = "Перезаряжено: %d" % loaded
+			save_game()
+		else:
+			status = "Нет патронов, магазин полон или оружие не готово."
 		return
 	match action:
 		"camera":
@@ -356,6 +384,8 @@ func _action(action: String) -> void:
 			var item := nearby_loot()
 			if item != null:
 				var label: String = SurvivalInventory.ITEMS[item.item_id]["label"]
+				if item.units > 1:
+					label += " ×%d" % item.units
 				if item.take(player.inventory):
 					status = "Взято: " + label
 					save_game()
@@ -381,24 +411,34 @@ func _action(action: String) -> void:
 		"attack":
 			if attack_cooldown > 0.0:
 				return
-			attack_cooldown = 0.8
+			var armed := player.inventory.is_armed()
+			if armed and not player.inventory.fire_weapon():
+				status = "Оружие пусто или сломано."
+				attack_cooldown = 0.3
+				return
+			attack_cooldown = 0.55 if armed else 0.8
 			var start := player.pitch.global_position
-			var end := start - player.pitch.global_transform.basis.z * 2.3
+			var end := start - player.pitch.global_transform.basis.z * (24.0 if armed else 2.3)
 			var ray := PhysicsRayQueryParameters3D.create(start, end)
 			ray.exclude = [player.get_rid()]
 			var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 			if not hit.is_empty() and hit.get("collider") is SurvivalInfected:
-				hit["collider"].hurt(16)
+				hit["collider"].hurt(28 if armed else 16)
 				status = "Попадание."
 				save_game()
 			else:
-				status = "Удар в воздух."
+				status = "Выстрел мимо." if armed else "Удар в воздух."
+				# A miss must also persist consumption and wear.
+				if armed:
+					save_game()
 
 func _update_hud() -> void:
 	var hint := ""
 	var item := nearby_loot()
 	if item != null:
 		hint = "Взять: " + SurvivalInventory.ITEMS[item.item_id]["label"]
+		if item.units > 1:
+			hint += " ×%d" % item.units
 	else:
 		var corpse := nearby_corpse()
 		if corpse != null:

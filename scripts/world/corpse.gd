@@ -4,9 +4,11 @@ extends Node3D
 const LIFETIME_SECONDS := 3600.0
 var expires_at := 0.0
 var items: Dictionary = {}
+var weapon_data: Dictionary = {}
 
-func setup(contents: Dictionary, expiry: float) -> void:
+func setup(contents: Dictionary, expiry: float, state: Dictionary = {}) -> void:
 	items = contents.duplicate(true)
+	weapon_data = state.duplicate(true)
 	expires_at = expiry
 	var model := MeshInstance3D.new()
 	var shape := CapsuleMesh.new()
@@ -28,9 +30,11 @@ func take_one(inventory: SurvivalInventory) -> String:
 	var ids := items.keys()
 	ids.sort()
 	for id in ids:
-		if int(items[id]) > 0 and inventory.add(id):
+		if int(items[id]) > 0 and inventory.add(id, 1, weapon_data if id == SurvivalInventory.WEAPON_ID else {}):
 			items[id] = int(items[id]) - 1
 			if items[id] == 0:
 				items.erase(id)
+			if id == SurvivalInventory.WEAPON_ID:
+				weapon_data.clear()
 			return id
 	return ""

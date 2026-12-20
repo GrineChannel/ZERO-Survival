@@ -21,15 +21,15 @@ var sprint_index := -1
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_label = _label("ZERO / SURVIVAL     ·     0.2.0", Vector2(30, 23), 19)
+	title_label = _label("ZERO / SURVIVAL     ·     0.3.0", Vector2(30, 23), 19)
 	stats = _label("", Vector2(30, 63), 19)
 	message = _label("", Vector2(30, 165), 19)
 	inventory_label = _label("", Vector2(30, 215), 18)
 	prompt = _label("", Vector2(0, 0), 23)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop", "equip"]:
+	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop", "equip", "reload"]:
 		var button := Button.new()
-		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ", "equip":"НАДЕТЬ"}[id]
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ", "equip":"НАДЕТЬ", "reload":"ЗАРЯД"}[id]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 19)
 		var style := StyleBoxFlat.new()
@@ -75,6 +75,7 @@ func _layout() -> void:
 	_place("inventory", Vector2(w - 245, h - 287), Vector2(105, 65))
 	_place("equip", Vector2(w - 360, h - 287), Vector2(105, 65))
 	_place("drop", Vector2(w - 124, h - 287), Vector2(100, 65))
+	_place("reload", Vector2(w - 126, h - 364), Vector2(100, 65))
 	_place("restart", Vector2(w * 0.5 - 110, h * 0.5 + 65), Vector2(220, 70))
 	prompt.position = Vector2(0, h * 0.50 + 24)
 	prompt.size = Vector2(w, 40)
@@ -101,11 +102,19 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 	if inv.count(selected_item) == 0:
 		cycle_item(inv)
 	if not selected_item.is_empty():
-		inventory_label.text += "\nВыбрано: " + str(SurvivalInventory.ITEMS[selected_item]["label"])
+		inventory_label.text += "\nВыбрано: " + str(SurvivalInventory.ITEMS[selected_item]["label"]) + " ×%d" % inv.count(selected_item)
 	inventory_label.text += "\nОдежда: " + str(SurvivalInventory.ITEMS[inv.worn]["label"] if inv.worn != "" else "нет")
 	for id in inv.extra_worn.values():
 		inventory_label.text += " · " + str(SurvivalInventory.ITEMS[id]["label"])
-	buttons["equip"].disabled = not SurvivalInventory.CLOTHING.has(selected_item) or not v.alive()
+	if inv.weapon != null:
+		inventory_label.text += "\nРубеж: %d/%d · запас %d · износ %d%%" % [inv.weapon.loaded, inv.weapon.capacity, inv.count(SurvivalInventory.AMMO_ID), roundi((1.0 - inv.weapon.condition) * 100.0)]
+	elif inv.count(SurvivalInventory.AMMO_ID) > 0:
+		inventory_label.text += "\nПатроны: %d" % inv.count(SurvivalInventory.AMMO_ID)
+	buttons["equip"].text = ("УБРАТЬ" if inv.is_armed() else "В РУКИ") if selected_item == SurvivalInventory.WEAPON_ID else "НАДЕТЬ"
+	buttons["equip"].disabled = (not SurvivalInventory.CLOTHING.has(selected_item) and selected_item != SurvivalInventory.WEAPON_ID) or not v.alive()
+	buttons["attack"].text = "ОГОНЬ" if inv.is_armed() else "УДАР"
+	buttons["reload"].visible = inv.is_armed() and v.alive()
+	buttons["reload"].disabled = not inv.is_armed() or inv.count(SurvivalInventory.AMMO_ID) == 0
 	buttons["drop"].disabled = selected_item.is_empty() or not v.alive()
 	message.text = status
 	prompt.text = hint if v.alive() else "Вы погибли. Вещи остались на теле."
