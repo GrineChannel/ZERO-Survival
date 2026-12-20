@@ -21,4 +21,5 @@ run_check persistence --headless --path . --script res://tests/persistence.gd
 run_check inventory --headless --path . --script res://tests/inventory.gd
 run_check clothing --headless --path . --script res://tests/clothing.gd
 run_check extra_clothing --headless --path . --script res://tests/extra_clothing.gd
+run_check weapon_state --headless --path . --script res://tests/weapon_state.gd
 run_check startup --headless --path . --quit-after 120
