@@ -8,6 +8,9 @@ var environment: Environment
 const SPAWN := Vector3(0, 0.3, 10)
 const AUTOSAVE_SECONDS := 20.0
 const GEAR_REVISION := 1
+const STORAGE_REVISION := 1
+var storages: Dictionary = {}
+var active_storage: SurvivalStorage
 var clock := SurvivalWorldClock.new()
 var world_minutes := 8.0 * 60.0
 var persistence_enabled := true
@@ -46,6 +49,7 @@ func _ready() -> void:
 		if int(saved.get("gear_revision", 0)) < GEAR_REVISION:
 			_spawn_weapon_loot()
 		status = "Мир загружен из резервной копии." if store.recovered else "Мир загружен."
+	_build_storage(saved)
 	if store.broken:
 		status = "Сохранение повреждено. Автосохранение отключено."
 	var layer := CanvasLayer.new()
@@ -76,7 +80,7 @@ func _spawn_corpse(at: Vector3, items: Dictionary, expiry: float, weapon_data: D
 func _restore(data: Dictionary) -> void:
 	var p: Dictionary = data.player
 	player.vitals.restore(p.vitals)
-	player.inventory.restore(p.inventory, p.get("weapon", {}))
+	player.inventory.restore(p.inventory, p.get("weapon", {}), str(p.get("backpack", "")))
 	player.inventory.weapon_equipped = bool(p.get("weapon_equipped", false))
 	player.inventory.worn = str(p.get("worn", ""))
 	player.inventory.extra_worn = p.get("extra_worn", {}).duplicate(true)
@@ -109,11 +113,15 @@ func _snapshot() -> Dictionary:
 	for corpse in corpses:
 		if is_instance_valid(corpse) and not corpse.expired(clock.seconds):
 			saved_corpses.append({"position": SurvivalWorldStore.encode_vec(corpse.position), "items": corpse.items.duplicate(true), "expires": corpse.expires_at, "weapon": corpse.weapon_data.duplicate(true)})
+	var saved_storage := {}
+	for id in storages:
+		saved_storage[id] = storages[id].snapshot()
 	return {
+		"storage_revision": STORAGE_REVISION, "storage": saved_storage,
 		"schema": SurvivalWorldStore.SCHEMA, "seconds": clock.seconds, "gear_revision": GEAR_REVISION,
 		"player": {"position": SurvivalWorldStore.encode_vec(player.position), "yaw": player.rotation.y,
 			"pitch": player.pitch.rotation.x, "third_person": player.third_person,
-			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn, "extra_worn": player.inventory.extra_worn.duplicate(true), "weapon": player.inventory.weapon_snapshot(), "weapon_equipped": player.inventory.is_armed()},
+			"vitals": player.vitals.snapshot(), "inventory": player.inventory.counts.duplicate(true), "worn": player.inventory.worn, "extra_worn": player.inventory.extra_worn.duplicate(true), "weapon": player.inventory.weapon_snapshot(), "weapon_equipped": player.inventory.is_armed(), "backpack": player.inventory.backpack},
 		"loot": saved_loot, "infected": saved_infected, "corpses": saved_corpses,
 	}
 
@@ -130,6 +138,8 @@ func _record_death() -> bool:
 	if player.vitals.alive() or death_recorded:
 		return false
 	death_recorded = true
+	if is_instance_valid(hud):
+		_close_inventory()
 	var at := player.position
 	if at.y < -15.0:
 		at.y = terrain.height_at(at.x, at.z) + 0.15
@@ -226,6 +236,15 @@ func _build_station(with_loot: bool) -> void:
 	for i in 5:
 		_box(Vector3(-3.5, 0.55, -3 - i * 2.5), Vector3(1.0, 1.1, 1.7), Color("#777e76"))
 
+func _build_storage(saved: Dictionary) -> void:
+	var previous: Dictionary = saved.get("storage", {})
+	for id in SurvivalStorage.DEFINITIONS:
+		var record: Dictionary = previous.get(id, {"items": SurvivalStorage.DEFINITIONS[id].initial})
+		var container := SurvivalStorage.new()
+		container.setup(id, record.items, record.get("weapon", {}))
+		add_child(container)
+		storages[id] = container
+
 func _spawn_weapon_loot() -> void:
 	# New content appears once in existing worlds, without restoring collected loot.
 	_spawn_loot(SurvivalInventory.WEAPON_ID, Vector3(14.5, 0.35, -10.0))
@@ -252,8 +271,8 @@ func _process(delta: float) -> void:
 	var keyboard := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-	player.move_input = (keyboard + hud.movement).limit_length(1.0)
-	player.wants_sprint = hud.sprint or Input.is_physical_key_pressed(KEY_SHIFT)
+	player.move_input = Vector2.ZERO if hud.panel.visible else (keyboard + hud.movement).limit_length(1.0)
+	player.wants_sprint = not hud.panel.visible and (hud.sprint or Input.is_physical_key_pressed(KEY_SHIFT))
 	stream_timer += delta
 	if stream_timer >= 0.25:
 		terrain.update_center(player.position)
@@ -269,6 +288,10 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_instance_valid(player):
+		return
+	if hud.panel.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_I, KEY_ESCAPE]:
+			_close_inventory()
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -321,6 +344,51 @@ func nearby_corpse() -> SurvivalCorpse:
 				distance = d
 	return best
 
+func _storage_in_reach(container: SurvivalStorage) -> bool:
+	if not is_instance_valid(container) or player.global_position.distance_to(container.global_position) >= 2.4:
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, container.global_position)
+	ray.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.is_empty() or hit.get("collider") == container
+
+func nearby_storage() -> SurvivalStorage:
+	var best: SurvivalStorage
+	var distance := 2.4
+	for container in storages.values():
+		var d: float = player.global_position.distance_to(container.global_position)
+		if d < distance and _storage_in_reach(container):
+			best = container
+			distance = d
+	return best
+
+func _open_inventory(container: SurvivalStorage = null) -> void:
+	active_storage = container
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	player.move_input = Vector2.ZERO
+	player.wants_sprint = false
+	hud.set_inventory_open(true, player.inventory, active_storage, status)
+
+func _close_inventory() -> void:
+	active_storage = null
+	hud.set_inventory_open(false, player.inventory, null, status)
+
+func _transfer_storage(action: String) -> void:
+	if not hud.panel.visible or not _storage_in_reach(active_storage):
+		active_storage = null
+		status = "Ящик вне досягаемости."
+		return
+	var putting := action.begins_with("put_")
+	var from_bag: SurvivalInventory = player.inventory if putting else active_storage.inventory
+	var to_bag: SurvivalInventory = active_storage.inventory if putting else player.inventory
+	var item: String = hud.selected_item if putting else hud.panel.selected_storage
+	var units: int = from_bag.count(item) if action.ends_with("_all") else 1
+	if from_bag.transfer_to(to_bag, item, units):
+		status = "%s: %s ×%d" % ["В ящик" if putting else "Взято", SurvivalInventory.ITEMS[item].label, units]
+		save_game()
+	else:
+		status = "Перенос невозможен: перегруз, экипировка или нет предмета."
+
 func _action(action: String) -> void:
 	if action == "save":
 		status = "Мир сохранён." if save_game() else "Не удалось сохранить мир."
@@ -337,14 +405,34 @@ func _action(action: String) -> void:
 		return
 	if not player.vitals.alive():
 		return
+	if action == "close" or (action == "inventory" and hud.panel.visible):
+		_close_inventory()
+		return
 	if action == "inventory":
-		hud.cycle_item(player.inventory)
+		_open_inventory(nearby_storage())
+		return
+	if action in ["put_one", "put_all", "take_one", "take_all"]:
+		_transfer_storage(action)
+		_update_hud()
+		return
+	if action == "use_selected":
+		if hud.selected_item in ["ration", "water", "bandage"]:
+			_action(hud.selected_item)
+			_update_hud()
+		return
+	if hud.panel.visible and action in ["attack", "interact", "camera", "reload"]:
 		return
 	if action == "equip":
 		if hud.selected_item == SurvivalInventory.WEAPON_ID:
 			if player.inventory.toggle_weapon():
 				status = "Карабин в руках." if player.inventory.is_armed() else "Карабин убран."
 				save_game()
+		elif SurvivalInventory.BACKPACKS.has(hud.selected_item):
+			if player.inventory.toggle_backpack(hud.selected_item):
+				status = "Грузоподъёмность: %.0f кг" % player.inventory.capacity()
+				save_game()
+			else:
+				status = "Сначала освободите место для смены рюкзака."
 		elif player.inventory.toggle_clothing(hud.selected_item):
 			status = "Одежда изменена."
 			save_game()
@@ -352,6 +440,9 @@ func _action(action: String) -> void:
 	if action == "drop":
 		var id: String = hud.selected_item
 		if player.inventory.count(id) <= 0:
+			return
+		if not player.inventory.can_remove(id):
+			status = "Сначала освободите рюкзак."
 			return
 		var at := player.position + Vector3.UP * 0.35
 		var forward := -player.global_transform.basis.z
@@ -394,7 +485,11 @@ func _action(action: String) -> void:
 			else:
 				var corpse := nearby_corpse()
 				if corpse == null:
-					status = "Поблизости нет припасов."
+					var container := nearby_storage()
+					if container != null:
+						_open_inventory(container)
+					else:
+						status = "Поблизости нет припасов."
 				else:
 					var taken := corpse.take_one(player.inventory)
 					if taken.is_empty():
@@ -443,4 +538,14 @@ func _update_hud() -> void:
 		var corpse := nearby_corpse()
 		if corpse != null:
 			hint = "Обыскать тело"
+		else:
+			var container := nearby_storage()
+			if container != null:
+				hint = "Открыть: " + container.label
 	hud.refresh(player, hint, status, clock.label())
+
+	if hud.panel.visible:
+		if is_instance_valid(active_storage) and not _storage_in_reach(active_storage):
+			active_storage = null
+			status = "Ящик вне досягаемости."
+		hud.panel.refresh(player.inventory, active_storage, hud.selected_item, status)

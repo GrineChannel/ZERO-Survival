@@ -13,18 +13,48 @@ const ITEMS: Dictionary = {
 	"scrap": {"label": "Металлолом", "kg": 1.2},
 	"frontier": {"label": "Карабин Рубеж", "kg": 2.4},
 	"ammo": {"label": "Патроны", "kg": 0.025},
+	"daypack": {"label": "Рюкзак походный", "kg": 0.7},
+	"fieldpack": {"label": "Рюкзак рейдовый", "kg": 1.4},
 }
 const CLOTHING := {"jacket": 7.0, "coat": 12.0, "hat": 3.0, "pants": 4.0, "boots": 3.0}
 const EXTRA_SLOTS := {"hat": "head", "pants": "legs", "boots": "feet"}
 var extra_worn: Dictionary = {}
 var worn := ""
 const CAPACITY := 8.0
+const BACKPACKS := {"daypack": 8.0, "fieldpack": 16.0}
+const MAX_PLAYER_CAPACITY := 24.0
+const STORAGE_CAPACITY := 32.0
+var base_capacity := CAPACITY
+var backpack := ""
 var counts: Dictionary = {}
 const WEAPON_ID := "frontier"
 const AMMO_ID := "ammo"
 const MAGAZINE := 6
 var weapon: SurvivalWeaponState
 var weapon_equipped := false
+
+func _init(limit: float = CAPACITY) -> void:
+	base_capacity = limit
+
+func capacity() -> float:
+	return base_capacity + float(BACKPACKS.get(backpack, 0.0))
+
+func toggle_backpack(id: String) -> bool:
+	if base_capacity != CAPACITY or not BACKPACKS.has(id) or count(id) < 1:
+		return false
+	var next := "" if backpack == id else id
+	if weight() > base_capacity + float(BACKPACKS.get(next, 0.0)) + 0.00001:
+		return false
+	backpack = next
+	return true
+
+func is_equipped(id: String) -> bool:
+	if id.is_empty():
+		return false
+	return id == worn or id == backpack or id in extra_worn.values() or (id == WEAPON_ID and is_armed())
+
+func can_equip(id: String) -> bool:
+	return count(id) > 0 and (CLOTHING.has(id) or BACKPACKS.has(id) or id == WEAPON_ID)
 
 static func default_weapon() -> Dictionary:
 	return {"capacity": MAGAZINE, "loaded": 0, "condition": 1.0}
@@ -87,7 +117,7 @@ func add(id: String, units: int = 1, weapon_data: Dictionary = {}) -> bool:
 		added_weight += float(ITEMS[AMMO_ID]["kg"]) * int(weapon_data.loaded)
 	elif not weapon_data.is_empty():
 		return false
-	if weight() + added_weight > CAPACITY + 0.00001:
+	if weight() + added_weight > capacity() + 0.00001:
 		return false
 	counts[id] = count(id) + units
 	if id == WEAPON_ID:
@@ -125,8 +155,15 @@ func warmth() -> float:
 			total += float(CLOTHING[id])
 	return total
 
-func remove(id: String, units: int = 1) -> bool:
+func can_remove(id: String, units: int = 1) -> bool:
 	if units < 1 or count(id) < units:
+		return false
+	if id == backpack and count(id) == units:
+		return weight() - float(ITEMS[id].kg) * units <= base_capacity + 0.00001
+	return true
+
+func remove(id: String, units: int = 1) -> bool:
+	if not can_remove(id, units):
 		return false
 	counts[id] = count(id) - units
 	if counts[id] == 0:
@@ -134,6 +171,8 @@ func remove(id: String, units: int = 1) -> bool:
 	if count(WEAPON_ID) == 0:
 		weapon = null
 		weapon_equipped = false
+	if count(backpack) == 0:
+		backpack = ""
 	if count(worn) == 0:
 		worn = ""
 	for slot in extra_worn.keys():
@@ -142,17 +181,18 @@ func remove(id: String, units: int = 1) -> bool:
 	return true
 
 func transfer_to(target: SurvivalInventory, id: String, units: int = 1) -> bool:
-	if target == null or target == self or units < 1 or count(id) < units:
+	if target == null or target == self or not can_remove(id, units):
 		return false
 	if not target.add(id, units, weapon_snapshot() if id == WEAPON_ID else {}):
 		return false
 	return remove(id, units)
 
-func restore(contents: Dictionary, weapon_data: Dictionary = {}) -> void:
+func restore(contents: Dictionary, weapon_data: Dictionary = {}, equipped_pack: String = "") -> void:
 	counts.clear()
 	extra_worn.clear()
 	worn = ""
 	weapon = null
 	weapon_equipped = false
+	backpack = equipped_pack if base_capacity == CAPACITY and BACKPACKS.has(equipped_pack) and int(contents.get(equipped_pack, 0)) > 0 else ""
 	for id in contents:
 		add(id, int(contents[id]), weapon_data if id == WEAPON_ID else {})

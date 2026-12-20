@@ -4,6 +4,7 @@ extends Control
 signal action_requested(action: String)
 signal look_requested(delta: Vector2)
 var selected_item := "bandage"
+var panel: SurvivalInventoryPanel
 var movement := Vector2.ZERO
 var sprint := false
 var buttons: Dictionary = {}
@@ -21,7 +22,7 @@ var sprint_index := -1
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_label = _label("ZERO / SURVIVAL     ·     0.3.0", Vector2(30, 23), 19)
+	title_label = _label("ZERO / SURVIVAL     ·     0.3.1", Vector2(30, 23), 19)
 	stats = _label("", Vector2(30, 63), 19)
 	message = _label("", Vector2(30, 165), 19)
 	inventory_label = _label("", Vector2(30, 215), 18)
@@ -29,7 +30,7 @@ func _ready() -> void:
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for id in ["attack", "interact", "camera", "ration", "water", "bandage", "restart", "sprint", "save", "inventory", "drop", "equip", "reload"]:
 		var button := Button.new()
-		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЫБОР", "drop":"БРОСИТЬ", "equip":"НАДЕТЬ", "reload":"ЗАРЯД"}[id]
+		button.text = {"attack":"УДАР", "interact":"ВЗЯТЬ", "camera":"КАМЕРА", "ration":"ЕСТЬ", "water":"ПИТЬ", "bandage":"БИНТ", "restart":"НОВАЯ ЖИЗНЬ", "sprint":"БЕГ", "save":"СОХРАНИТЬ", "inventory":"ВЕЩИ", "drop":"БРОСИТЬ", "equip":"НАДЕТЬ", "reload":"ЗАРЯД"}[id]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 19)
 		var style := StyleBoxFlat.new()
@@ -46,6 +47,10 @@ func _ready() -> void:
 		add_child(button)
 		buttons[id] = button
 	buttons["restart"].hide()
+	panel = SurvivalInventoryPanel.new()
+	add_child(panel)
+	panel.action_requested.connect(func(action: String): action_requested.emit(action))
+	panel.selection_changed.connect(func(id: String): selected_item = id)
 	resized.connect(_layout)
 	_layout()
 
@@ -98,7 +103,7 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 	var v := player.vitals
 	stats.text = "Здоровье %d    Голод %d    Вода %d    Силы %d\n%.1f °C    Раны %.1f    %s" % [v.health, v.food, v.water, v.stamina, v.temperature, v.bleeding, time_text]
 	var inv := player.inventory
-	inventory_label.text = "Рюкзак %.1f / %.0f кг\nКонсервы %d · Фляги %d · Бинты %d · Металл %d" % [inv.weight(), inv.CAPACITY, inv.count("ration"), inv.count("water"), inv.count("bandage"), inv.count("scrap")]
+	inventory_label.text = "Груз %.1f / %.0f кг\nКонсервы %d · Фляги %d · Бинты %d · Металл %d" % [inv.weight(), inv.capacity(), inv.count("ration"), inv.count("water"), inv.count("bandage"), inv.count("scrap")]
 	if inv.count(selected_item) == 0:
 		cycle_item(inv)
 	if not selected_item.is_empty():
@@ -110,8 +115,10 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 		inventory_label.text += "\nРубеж: %d/%d · запас %d · износ %d%%" % [inv.weapon.loaded, inv.weapon.capacity, inv.count(SurvivalInventory.AMMO_ID), roundi((1.0 - inv.weapon.condition) * 100.0)]
 	elif inv.count(SurvivalInventory.AMMO_ID) > 0:
 		inventory_label.text += "\nПатроны: %d" % inv.count(SurvivalInventory.AMMO_ID)
-	buttons["equip"].text = ("УБРАТЬ" if inv.is_armed() else "В РУКИ") if selected_item == SurvivalInventory.WEAPON_ID else "НАДЕТЬ"
-	buttons["equip"].disabled = (not SurvivalInventory.CLOTHING.has(selected_item) and selected_item != SurvivalInventory.WEAPON_ID) or not v.alive()
+	buttons["equip"].text = "СНЯТЬ" if inv.is_equipped(selected_item) else "НАДЕТЬ"
+	if selected_item == SurvivalInventory.WEAPON_ID:
+		buttons["equip"].text = "УБРАТЬ" if inv.is_armed() else "В РУКИ"
+	buttons["equip"].disabled = not inv.can_equip(selected_item) or not v.alive()
 	buttons["attack"].text = "ОГОНЬ" if inv.is_armed() else "УДАР"
 	buttons["reload"].visible = inv.is_armed() and v.alive()
 	buttons["reload"].disabled = not inv.is_armed() or inv.count(SurvivalInventory.AMMO_ID) == 0
@@ -121,7 +128,27 @@ func refresh(player: SurvivalPlayer, hint: String, status: String, time_text: St
 	buttons["restart"].visible = not v.alive()
 	queue_redraw()
 
+func set_inventory_open(open: bool, inv: SurvivalInventory, storage: SurvivalStorage, status: String) -> void:
+	movement = Vector2.ZERO
+	sprint = false
+	stick_index = -1
+	look_index = -1
+	sprint_index = -1
+	if open:
+		panel.show_inventory(inv, storage, selected_item, status)
+	else:
+		panel.hide()
+	queue_redraw()
+
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(panel) and panel.visible:
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				panel.handle_touch(event.position)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventScreenDrag:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch:
 		var p: Vector2 = event.position
 		if event.pressed:
@@ -168,6 +195,8 @@ func _notification(what: int) -> void:
 		sprint_index = -1
 
 func _draw() -> void:
+	if is_instance_valid(panel) and panel.visible:
+		return
 	var c := Vector2(112, size.y - 112) if stick_index == -1 else stick_origin
 	var knob := c if stick_index == -1 else stick_pos
 	draw_circle(c, 71, Color(0.04, 0.07, 0.07, 0.42))

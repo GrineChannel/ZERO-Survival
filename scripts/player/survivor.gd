@@ -11,6 +11,7 @@ var arm: SpringArm3D
 var view: Camera3D
 var avatar: Node3D
 var held_weapon: Node3D
+var pack_model: MeshInstance3D
 var ambient := 13.0
 var sprint_exhausted := false
 
@@ -34,6 +35,17 @@ func _ready() -> void:
 	model.material_override = material
 	model.position.y = 0.9
 	avatar.add_child(model)
+	pack_model = MeshInstance3D.new()
+	var pack_mesh := BoxMesh.new()
+	pack_mesh.size = Vector3(0.38, 0.53, 0.22)
+	pack_model.mesh = pack_mesh
+	var pack_material := StandardMaterial3D.new()
+	pack_material.albedo_color = Color("#576752")
+	pack_material.roughness = 1.0
+	pack_model.material_override = pack_material
+	pack_model.position = Vector3(0, 1.15, 0.34)
+	avatar.add_child(pack_model)
+	pack_model.hide()
 	pitch = Node3D.new()
 	pitch.position.y = 1.58
 	add_child(pitch)
@@ -84,6 +96,8 @@ func switch_camera() -> void:
 
 func _physics_process(delta: float) -> void:
 	held_weapon.visible = vitals.alive() and inventory.is_armed()
+	pack_model.visible = vitals.alive() and inventory.backpack != ""
+	pack_model.scale = Vector3(1.2, 1.3, 1.1) if inventory.backpack == "fieldpack" else Vector3.ONE
 	var input := move_input.limit_length(1.0)
 	if vitals.stamina <= 1.0:
 		sprint_exhausted = true

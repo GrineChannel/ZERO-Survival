@@ -23,4 +23,5 @@ run_check clothing --headless --path . --script res://tests/clothing.gd
 run_check extra_clothing --headless --path . --script res://tests/extra_clothing.gd
 run_check weapon_state --headless --path . --script res://tests/weapon_state.gd
 run_check weapon_integration --headless --path . --script res://tests/weapon_integration.gd
+run_check storage_integration --headless --path . --script res://tests/storage_integration.gd
 run_check startup --headless --path . --quit-after 120

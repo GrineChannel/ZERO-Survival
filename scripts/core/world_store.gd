@@ -30,7 +30,7 @@ static func valid_vec(value: Variant) -> bool:
 			return false
 	return true
 
-static func valid_counts(value: Variant, weapon_data: Variant = {}) -> bool:
+static func valid_counts(value: Variant, weapon_data: Variant = {}, limit: float = SurvivalInventory.CAPACITY) -> bool:
 	if not value is Dictionary or value.size() > SurvivalInventory.ITEMS.size():
 		return false
 	if not weapon_data is Dictionary:
@@ -40,7 +40,7 @@ static func valid_counts(value: Variant, weapon_data: Variant = {}) -> bool:
 			return false
 	elif not weapon_data.is_empty():
 		return false
-	var inventory := SurvivalInventory.new()
+	var inventory := SurvivalInventory.new(limit)
 	for id in value:
 		if not id is String or not SurvivalInventory.ITEMS.has(id):
 			return false
@@ -64,8 +64,32 @@ static func valid(data: Variant) -> bool:
 	if not number(data.get("seconds"), 0, 1.0e11):
 		return false
 	var p: Variant = data.get("player")
-	if not p is Dictionary or not valid_vec(p.get("position")) or not valid_vitals(p.get("vitals")) or not valid_counts(p.get("inventory"), p.get("weapon", {})):
+	if not p is Dictionary or not valid_vec(p.get("position")) or not valid_vitals(p.get("vitals")):
 		return false
+	var pack: Variant = p.get("backpack", "")
+	if not pack is String or not p.get("inventory") is Dictionary:
+		return false
+	if pack != "" and (not SurvivalInventory.BACKPACKS.has(pack) or not p.inventory.has(pack)):
+		return false
+	# Validate against the actual equipped carrying capacity, not maximum capacity.
+	if not valid_counts(p.inventory, p.get("weapon", {}), SurvivalInventory.CAPACITY + float(SurvivalInventory.BACKPACKS.get(pack, 0.0))):
+		return false
+	var storage_revision: Variant = data.get("storage_revision", 0)
+	if not number(storage_revision, 0, 1) or float(storage_revision) != floorf(float(storage_revision)):
+		return false
+	var storage: Variant = data.get("storage", {})
+	if not storage is Dictionary:
+		return false
+	if storage_revision == 0:
+		if not storage.is_empty():
+			return false
+	else:
+		if storage.size() != SurvivalStorage.DEFINITIONS.size():
+			return false
+		for key in SurvivalStorage.DEFINITIONS:
+			var container: Variant = storage.get(key)
+			if not container is Dictionary or not valid_counts(container.get("items"), container.get("weapon", {}), SurvivalInventory.STORAGE_CAPACITY):
+				return false
 	if not number(p.get("yaw"), -1.0e8, 1.0e8) or not number(p.get("pitch"), -1.35, 1.35) or not p.get("third_person") is bool:
 		return false
 	var worn: Variant = p.get("worn", "")
@@ -109,7 +133,7 @@ static func valid(data: Variant) -> bool:
 					if not number(record.get("phase"), -1.0e10, 1.0e10):
 						return false
 				"corpses":
-					if not valid_counts(record.get("items"), record.get("weapon", {})) or not number(record.get("expires"), 0.0, 1.0e11 + 3600.0):
+					if not valid_counts(record.get("items"), record.get("weapon", {}), SurvivalInventory.MAX_PLAYER_CAPACITY) or not number(record.get("expires"), 0.0, 1.0e11 + 3600.0):
 						return false
 	return true
 

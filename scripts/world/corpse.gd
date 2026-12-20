@@ -7,7 +7,9 @@ var items: Dictionary = {}
 var weapon_data: Dictionary = {}
 
 func setup(contents: Dictionary, expiry: float, state: Dictionary = {}) -> void:
-	items = contents.duplicate(true)
+	items = {}
+	for id in contents:
+		items[id] = int(contents[id])
 	weapon_data = state.duplicate(true)
 	expires_at = expiry
 	var model := MeshInstance3D.new()

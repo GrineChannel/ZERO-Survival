@@ -22,6 +22,9 @@ func setup(id: String, amount: int = 1, state: Dictionary = {}) -> void:
 		"frontier":
 			mesh.size = Vector3(0.65, 0.12, 0.15)
 			material.albedo_color = Color("#454945")
+		"daypack", "fieldpack":
+			mesh.size = Vector3(0.31, 0.46, 0.24) if id == "daypack" else Vector3(0.40, 0.57, 0.28)
+			material.albedo_color = Color("#576752") if id == "daypack" else Color("#646351")
 		"ammo":
 			mesh.size = Vector3(0.23, 0.12, 0.16)
 			material.albedo_color = Color("#a18a55")
